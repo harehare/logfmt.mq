@@ -8,6 +8,7 @@ A [logfmt](https://brandur.org/logfmt) parser implemented as an [mq](https://git
 - Quoted values with spaces (`key="hello world"`)
 - Bare keys without values (treated as `true`)
 - Skip blank lines and `#` comments
+- Stringify dicts back to logfmt format (single line or multi-line)
 
 ## Installation
 
@@ -27,6 +28,14 @@ mq -I raw 'import "github.com/harehare/logfmt.mq" | logfmt::logfmt_parse(.)' app
 |---|---|
 | `logfmt_parse_line(input)` | Parse a single logfmt line into a dict |
 | `logfmt_parse(input)` | Parse multiple lines, return an array of dicts |
+| `logfmt_stringify_line(input)` | Stringify a single dict into a logfmt line |
+| `logfmt_stringify(input)` | Stringify an array of dicts into a multi-line logfmt string |
+
+### Stringify rules
+
+- `true` booleans become bare keys (`fatal` instead of `fatal=true`)
+- `false` booleans emit `key=false`
+- Values containing spaces or double-quotes are double-quoted, with inner quotes escaped (`msg="hello world"`)
 
 ## Example
 
@@ -53,6 +62,18 @@ mq -I raw 'import "logfmt" | logfmt::logfmt_parse(.) | map(fn(e): e["status"];)'
 # Parse a single line
 mq -I raw 'import "logfmt" | logfmt::logfmt_parse_line(.)' <<< 'level=info msg="hello world" ok'
 # => {"level":"info","msg":"hello world","ok":true}
+
+# Stringify a dict into a logfmt line
+mq -n 'import "logfmt" | logfmt::logfmt_stringify_line({"level":"info","msg":"hello world","ok":true})'
+# => level=info msg="hello world" ok
+
+# Stringify an array of dicts into multiple logfmt lines
+mq -n 'import "logfmt" | logfmt::logfmt_stringify([{"level":"info","status":"200"},{"level":"error","fatal":true}])'
+# => level=info status=200
+# => level=error fatal
+
+# Round-trip: parse then re-stringify
+mq -I raw 'import "logfmt" | logfmt::logfmt_stringify(logfmt::logfmt_parse(.))' app.log
 ```
 
 ## Compatibility
