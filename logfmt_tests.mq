@@ -100,3 +100,120 @@ def test_parse_filter_by_level():
   | assert_len(errors, 1)
   | assert_eq(errors[0]["msg"], "fail")
 end
+
+# -- logfmt_stringify_line: basic --
+
+def test_stringify_line_simple():
+  let result = logfmt_stringify_line({"level": "info"})
+  | assert_eq(result, "level=info")
+end
+
+def test_stringify_line_multiple_pairs():
+  let result = logfmt_stringify_line({"level": "info", "status": "200"})
+  | assert_eq(result, "level=info status=200")
+end
+
+def test_stringify_line_quoted_value_with_spaces():
+  let result = logfmt_stringify_line({"msg": "hello world"})
+  | assert_eq(result, "msg=\"hello world\"")
+end
+
+def test_stringify_line_bare_key_true():
+  let result = logfmt_stringify_line({"fatal": true})
+  | assert_eq(result, "fatal")
+end
+
+def test_stringify_line_false_bool():
+  let result = logfmt_stringify_line({"ok": false})
+  | assert_eq(result, "ok=false")
+end
+
+def test_stringify_line_empty_string_value():
+  let result = logfmt_stringify_line({"msg": ""})
+  | assert_eq(result, "msg=\"\"")
+end
+
+def test_stringify_line_quoted_value_containing_dquote():
+  let result = logfmt_stringify_line({"msg": "say \"hi\""})
+  | assert_eq(result, "msg=\"say \\\"hi\\\"\"")
+end
+
+def test_stringify_line_mixed_types():
+  let d = {"level": "error", "fatal": true, "msg": "db down", "retries": "3"}
+  | let result = logfmt_stringify_line(d)
+  | let reparsed = logfmt_parse_line(result)
+  | assert_eq(reparsed["level"], "error")
+  | assert_eq(reparsed["fatal"], true)
+  | assert_eq(reparsed["msg"], "db down")
+  | assert_eq(reparsed["retries"], "3")
+end
+
+def test_stringify_line_empty_dict():
+  let result = logfmt_stringify_line(dict())
+  | assert_eq(result, "")
+end
+
+def test_stringify_line_numeric_string_value():
+  let result = logfmt_stringify_line({"status": "200", "duration": "42ms"})
+  | let reparsed = logfmt_parse_line(result)
+  | assert_eq(reparsed["status"], "200")
+  | assert_eq(reparsed["duration"], "42ms")
+end
+
+# -- logfmt_stringify: multi-line --
+
+def test_stringify_multiline():
+  let input = [{"level": "info", "msg": "start"}, {"level": "error", "msg": "fail"}]
+  | let result = logfmt_stringify(input)
+  | assert_eq(result, "level=info msg=start\nlevel=error msg=fail")
+end
+
+def test_stringify_single_element_array():
+  let result = logfmt_stringify([{"level": "warn"}])
+  | assert_eq(result, "level=warn")
+end
+
+def test_stringify_empty_array():
+  let result = logfmt_stringify([])
+  | assert_eq(result, "")
+end
+
+def test_stringify_roundtrip_simple():
+  let original = "level=info msg=hello status=200"
+  | let parsed = logfmt_parse_line(original)
+  | let stringified = logfmt_stringify_line(parsed)
+  | let reparsed = logfmt_parse_line(stringified)
+  | assert_eq(reparsed["level"], "info")
+  | assert_eq(reparsed["msg"], "hello")
+  | assert_eq(reparsed["status"], "200")
+end
+
+def test_stringify_roundtrip_with_spaces():
+  let original = "level=info msg=\"request received\" method=GET"
+  | let parsed = logfmt_parse_line(original)
+  | let stringified = logfmt_stringify_line(parsed)
+  | let reparsed = logfmt_parse_line(stringified)
+  | assert_eq(reparsed["level"], "info")
+  | assert_eq(reparsed["msg"], "request received")
+  | assert_eq(reparsed["method"], "GET")
+end
+
+def test_stringify_roundtrip_with_bare_key():
+  let original = "level=error fatal retries=3"
+  | let parsed = logfmt_parse_line(original)
+  | let stringified = logfmt_stringify_line(parsed)
+  | let reparsed = logfmt_parse_line(stringified)
+  | assert_eq(reparsed["level"], "error")
+  | assert_eq(reparsed["fatal"], true)
+  | assert_eq(reparsed["retries"], "3")
+end
+
+def test_stringify_roundtrip_multiline():
+  let original = "level=info msg=ok\nlevel=error fatal"
+  | let parsed = logfmt_parse(original)
+  | let stringified = logfmt_stringify(parsed)
+  | let reparsed = logfmt_parse(stringified)
+  | assert_len(reparsed, 2)
+  | assert_eq(reparsed[0]["level"], "info")
+  | assert_eq(reparsed[1]["fatal"], true)
+end

@@ -45,6 +45,21 @@ def _lf_parse_line(line):
   | result
 end
 
+# ─── stringify helpers ────────────────────────────────────────────────────────
+
+def _lf_stringify_pair(k, v):
+  if (type(v) == "bool"):
+    if (v == true): k else: k + "=false"
+  else:
+    do
+      let s = to_string(v)
+      | if (contains(s, " ") || contains(s, "\"") || s == ""):
+          k + "=\"" + replace(s, "\"", "\\\"") + "\""
+        else:
+          k + "=" + s
+    end
+end
+
 # ─── public API ───────────────────────────────────────────────────────────────
 
 # Parses a single logfmt line into a dict.
@@ -58,4 +73,27 @@ def logfmt_parse(input):
   let lines = split(to_string(input), "\n")
   | filter(lines, fn(l): len(trim(l)) > 0 && not(starts_with(trim(l), "#"));)
   | map(fn(l): _lf_parse_line(l);)
+end
+
+# Stringifies a single dict into a logfmt line.
+# true booleans become bare keys; false booleans emit key=false.
+# Values containing spaces or quotes are double-quoted, with inner quotes escaped.
+def logfmt_stringify_line(input):
+  let ks = keys(input)
+  | let n = len(ks)
+  | var i = 0
+  | var parts = []
+  | let _ = while (i < n): do
+      let k = ks[i]
+      | let v = input[k]
+      | parts = parts + [_lf_stringify_pair(k, v)]
+      | i += 1
+      | parts
+    end end
+  | join(parts, " ")
+end
+
+# Stringifies an array of dicts into a multi-line logfmt string.
+def logfmt_stringify(input):
+  join(map(input, fn(d): logfmt_stringify_line(d);), "\n")
 end
