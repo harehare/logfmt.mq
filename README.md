@@ -1,0 +1,64 @@
+<h1 align="center">logfmt.mq</h1>
+
+A [logfmt](https://brandur.org/logfmt) parser implemented as an [mq](https://github.com/harehare/mq) module.
+
+## Features
+
+- Parse `key=value` pairs from a single line or multiple lines
+- Quoted values with spaces (`key="hello world"`)
+- Bare keys without values (treated as `true`)
+- Skip blank lines and `#` comments
+
+## Installation
+
+```sh
+cp logfmt.mq ~/.local/mq/config/
+```
+
+### HTTP Import
+
+```sh
+mq -I raw 'import "github.com/harehare/logfmt.mq" | logfmt::logfmt_parse(.)' app.log
+```
+
+## API
+
+| Function | Description |
+|---|---|
+| `logfmt_parse_line(input)` | Parse a single logfmt line into a dict |
+| `logfmt_parse(input)` | Parse multiple lines, return an array of dicts |
+
+## Example
+
+Given `app.log`:
+
+```
+time=2024-01-15T12:00:00Z level=info msg="request received" method=GET path=/api/users status=200 duration=42ms
+time=2024-01-15T12:00:01Z level=error msg="db connection failed" retries=3 fatal
+time=2024-01-15T12:00:02Z level=info msg="request received" method=POST path=/api/items status=201 duration=87ms
+```
+
+```sh
+# Parse all lines
+mq -I raw 'import "logfmt" | logfmt::logfmt_parse(.)' app.log
+
+# Filter error lines
+mq -I raw 'import "logfmt" | logfmt::logfmt_parse(.) | filter(fn(e): e["level"] == "error";)' app.log
+# => [{"time":"2024-01-15T12:00:01Z","level":"error","msg":"db connection failed","retries":"3","fatal":true}]
+
+# Extract all status codes
+mq -I raw 'import "logfmt" | logfmt::logfmt_parse(.) | map(fn(e): e["status"];)' app.log
+# => ["200", "201"]
+
+# Parse a single line
+mq -I raw 'import "logfmt" | logfmt::logfmt_parse_line(.)' <<< 'level=info msg="hello world" ok'
+# => {"level":"info","msg":"hello world","ok":true}
+```
+
+## Compatibility
+
+Requires [mq](https://github.com/harehare/mq) v0.5 or later.
+
+## License
+
+MIT

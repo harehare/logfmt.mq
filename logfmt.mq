@@ -1,0 +1,61 @@
+# logfmt parser implemented in mq
+# https://brandur.org/logfmt
+
+# ─── internal ─────────────────────────────────────────────────────────────────
+
+def _lf_parse_line(line):
+  let l = trim(line)
+  | var result = dict()
+  | var i = 0
+  | let n = len(l)
+  | let _ = while (i < n):
+      # skip spaces
+      let _ = while (i < n && l[i] == " "): i += 1 end
+      | if (i >= n):
+          result
+        else:
+          do
+            # read key
+            var key = ""
+            | let _ = while (i < n && l[i] != "=" && l[i] != " "): do key = key + l[i] | i += 1 | key end end
+            | if (i >= n || l[i] == " "):
+                do result = set(result, key, true) | result end
+              else:
+                do
+                  # skip "="
+                  i += 1
+                  | var val = ""
+                  | if (i < n && l[i] == "\""):
+                      do
+                        i += 1
+                        | let _ = while (i < n && l[i] != "\""): do val = val + l[i] | i += 1 | val end end
+                        | i += 1
+                        | result = set(result, key, val)
+                        | result
+                      end
+                    else:
+                      do
+                        let _ = while (i < n && l[i] != " "): do val = val + l[i] | i += 1 | val end end
+                        | result = set(result, key, val)
+                        | result
+                      end
+                end
+          end
+    end
+  | result
+end
+
+# ─── public API ───────────────────────────────────────────────────────────────
+
+# Parses a single logfmt line into a dict.
+# Bare keys (no value) are set to true.
+def logfmt_parse_line(input):
+  _lf_parse_line(to_string(input))
+end
+
+# Parses multiple logfmt lines and returns an array of dicts.
+def logfmt_parse(input):
+  let lines = split(to_string(input), "\n")
+  | filter(lines, fn(l): len(trim(l)) > 0 && not(starts_with(trim(l), "#"));)
+  | map(fn(l): _lf_parse_line(l);)
+end
