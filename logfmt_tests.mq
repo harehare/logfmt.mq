@@ -1,0 +1,102 @@
+include "test"
+| include "logfmt"
+|
+
+# -- logfmt_parse_line: basic key=value --
+
+def test_parse_simple_key_value():
+  let result = logfmt_parse_line("level=info")
+  | assert_eq(result["level"], "info")
+end
+
+def test_parse_multiple_pairs():
+  let result = logfmt_parse_line("level=info msg=hello status=200")
+  | assert_eq(result["level"], "info")
+  | assert_eq(result["msg"], "hello")
+  | assert_eq(result["status"], "200")
+end
+
+def test_parse_quoted_value():
+  let result = logfmt_parse_line("msg=\"hello world\"")
+  | assert_eq(result["msg"], "hello world")
+end
+
+def test_parse_quoted_value_with_spaces():
+  let result = logfmt_parse_line("msg=\"request received\" method=GET")
+  | assert_eq(result["msg"], "request received")
+  | assert_eq(result["method"], "GET")
+end
+
+def test_parse_bare_key():
+  let result = logfmt_parse_line("fatal")
+  | assert_eq(result["fatal"], true)
+end
+
+def test_parse_bare_key_among_pairs():
+  let result = logfmt_parse_line("level=error fatal msg=\"db down\"")
+  | assert_eq(result["level"], "error")
+  | assert_eq(result["fatal"], true)
+  | assert_eq(result["msg"], "db down")
+end
+
+def test_parse_empty_quoted_value():
+  let result = logfmt_parse_line("msg=\"\"")
+  | assert_eq(result["msg"], "")
+end
+
+def test_parse_numeric_value():
+  let result = logfmt_parse_line("status=200 duration=42ms")
+  | assert_eq(result["status"], "200")
+  | assert_eq(result["duration"], "42ms")
+end
+
+def test_parse_empty_line():
+  let result = logfmt_parse_line("")
+  | assert_eq(result, dict())
+end
+
+def test_parse_whitespace_only():
+  let result = logfmt_parse_line("   ")
+  | assert_eq(result, dict())
+end
+
+# -- logfmt_parse: multi-line --
+
+def test_parse_multiline():
+  let input = "level=info msg=start\nlevel=error msg=fail"
+  | let result = logfmt_parse(input)
+  | assert_len(result, 2)
+  | assert_eq(result[0]["level"], "info")
+  | assert_eq(result[1]["level"], "error")
+end
+
+def test_parse_skips_blank_lines():
+  let input = "a=1\n\nb=2\n\nc=3"
+  | let result = logfmt_parse(input)
+  | assert_len(result, 3)
+end
+
+def test_parse_skips_comment_lines():
+  let input = "# this is a comment\nlevel=info\n# another comment\nlevel=warn"
+  | let result = logfmt_parse(input)
+  | assert_len(result, 2)
+end
+
+def test_parse_realistic_log():
+  let input = "time=2024-01-15T12:00:00Z level=info msg=\"request received\" method=GET path=/api status=200 duration=42ms\ntime=2024-01-15T12:00:01Z level=error msg=\"db failed\" retries=3 fatal"
+  | let result = logfmt_parse(input)
+  | assert_len(result, 2)
+  | assert_eq(result[0]["method"], "GET")
+  | assert_eq(result[0]["status"], "200")
+  | assert_eq(result[1]["level"], "error")
+  | assert_eq(result[1]["fatal"], true)
+  | assert_eq(result[1]["retries"], "3")
+end
+
+def test_parse_filter_by_level():
+  let input = "level=info msg=ok\nlevel=error msg=fail\nlevel=info msg=ok2"
+  | let result = logfmt_parse(input)
+  | let errors = filter(result, fn(e): e["level"] == "error";)
+  | assert_len(errors, 1)
+  | assert_eq(errors[0]["msg"], "fail")
+end
