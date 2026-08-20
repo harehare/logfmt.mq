@@ -16,10 +16,18 @@ A [logfmt](https://brandur.org/logfmt) parser implemented as an [mq](https://git
 cp logfmt.mq ~/.local/mq/config/
 ```
 
-### HTTP Import
+### HTTP Import (no local installation needed)
+
+If `mq` was built with the `http-import` feature, you can import directly from GitHub without any local setup. This requires the `--allow-http-import` flag, which is disabled by default:
 
 ```sh
-mq -I raw 'import "github.com/harehare/logfmt.mq" | logfmt::logfmt_parse(.)' app.log
+mq --allow-http-import -I raw 'import "github.com/harehare/logfmt.mq" | logfmt::logfmt_parse(.)' app.log
+```
+
+Pin to a specific release with `@vX.Y.Z`:
+
+```sh
+mq --allow-http-import -I raw 'import "github.com/harehare/logfmt.mq@v1.0.0" | logfmt::logfmt_parse(.)' app.log
 ```
 
 ## API
